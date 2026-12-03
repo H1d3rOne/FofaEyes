@@ -1,0 +1,36 @@
+# 凭证（绝不提交）
+.env
+*.token
+*.cookie
+credentials.*
+
+# Rust
+rust-client/target/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+venv/
+.venv/
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+
+# 输出
+output/
+credentials.json
+*.log
+
+# 本地工作记录
+.workbuddy/
+.DS_Store
+
+# Tauri GUI
+tauri-app/node_modules/
+tauri-app/ui/dist/
+tauri-app/src-tauri/target/
+tauri-app/src-tauri/gen/
+tauri-app/src-tauri/icons/.build/

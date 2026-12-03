@@ -1,0 +1,32 @@
+[package]
+name = "fofa-search"
+version = "0.1.0"
+edition = "2021"
+description = "FOFA 搜索客户端（Rust）：RSA 签名 + 浏览器指纹模拟 + 结果列表展示"
+
+[lib]
+name = "fofa_search"
+path = "src/lib.rs"
+
+[[bin]]
+name = "fofa-search"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22"
+rsa = { version = "0.9", features = ["sha2", "pem"] }
+sha2 = "0.10"
+signature = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# wreq：BoringSSL + 自定义 HTTP/2 帧，用于 TLS（JA3/JA4）与 h2 指纹模拟
+wreq = { version = "=6.0.0-rc.31", features = [
+    "gzip",
+    "brotli",
+    "zstd",
+    "deflate",
+    "socks",
+] }
+# wreq-util：内置浏览器 profile（UA / sec-ch-ua / TLS / h2 参数成套）
+wreq-util = { version = "=3.0.0-rc.14", features = ["emulation-compression"] }
+tokio = { version = "1", features = ["rt-multi-thread"] }

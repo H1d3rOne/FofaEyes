@@ -1,0 +1,25 @@
+[package]
+name = "fofaeyes-app"
+version = "0.1.0"
+description = "FofaEyes GUI (Tauri)"
+edition = "2021"
+
+[lib]
+name = "fofaeyes_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+# `tauri build` 依赖该 feature 把前端资源嵌入二进制（tauri://localhost 协议）。
+# 缺少它时，打包出的二进制会退回去加载 devUrl（http://localhost:5173），
+# 脱离 dev 环境运行就是全透明空白窗口。
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+fofa-search = { path = "../../rust-client" }
