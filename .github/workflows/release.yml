@@ -149,22 +149,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag || github.ref }}
-
-      - name: Download release assets
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release download "$TAG" --dir assets
-
-      - name: Generate and upload checksums
+      - name: Generate checksums from release asset digests
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          cd assets
-          rm -f SHA256SUMS.txt
-          sha256sum * > SHA256SUMS.txt
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" \
+            --paginate \
+            --jq '.assets[] | select(.name != "SHA256SUMS.txt" and .digest != null) | "\(.digest | sub("^sha256:"; ""))  \(.name)"' \
+            > SHA256SUMS.txt
           gh release upload "$TAG" SHA256SUMS.txt --clobber
