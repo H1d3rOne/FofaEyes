@@ -1,0 +1,163 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish, e.g. v0.1.2"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  NODE_VERSION: "20"
+
+jobs:
+  desktop:
+    name: Build desktop (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: "--target aarch64-apple-darwin --bundles app"
+          - platform: windows-latest
+            args: "--bundles msi,nsis"
+          - platform: ubuntu-22.04
+            args: "--bundles deb,appimage"
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: tauri-app/package-lock.json
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || '' }}
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tauri-app/src-tauri
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            xdg-utils
+
+      - name: Install frontend dependencies
+        working-directory: tauri-app
+        run: npm ci
+
+      - name: Build and publish Tauri bundles
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ env.TAG }}
+          releaseName: FofaEyes ${{ env.TAG }}
+          releaseBody: |
+            FofaEyes ${{ env.TAG }} 自动构建版本。
+
+            桌面端安装包已按平台上传；CLI 与 SHA-256 校验文件会在后续任务中补充。
+          releaseDraft: false
+          prerelease: false
+          generateReleaseNotes: true
+          projectPath: tauri-app
+          tauriScript: npm run tauri
+          args: ${{ matrix.args }}
+          retryAttempts: 2
+          uploadUpdaterJson: false
+          uploadWorkflowArtifacts: true
+
+      - name: Package macOS DMG and app zip
+        if: matrix.platform == 'macos-latest'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          APP="tauri-app/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/FofaEyes.app"
+          mkdir -p release-staging dist
+          rm -rf release-staging/*
+          cp -R "$APP" release-staging/
+          ln -s /Applications release-staging/Applications
+          hdiutil create -volname FofaEyes -srcfolder release-staging -ov -format UDZO "dist/FofaEyes_${TAG}_aarch64.dmg"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "dist/FofaEyes_${TAG}_aarch64_app.zip"
+          gh release upload "$TAG" dist/*.dmg dist/*.zip --clobber
+
+  cli:
+    name: Build CLI (macOS aarch64)
+    needs: desktop
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-client
+
+      - name: Build CLI
+        run: cargo build --release --manifest-path rust-client/Cargo.toml
+
+      - name: Package CLI
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          zip -j "dist/fofa-search_${TAG}_aarch64.zip" rust-client/target/release/fofa-search
+
+      - name: Upload CLI asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$TAG" dist/*.zip --clobber
+
+  checksums:
+    name: Publish SHA256SUMS
+    needs: [desktop, cli]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download "$TAG" --dir assets
+
+      - name: Generate and upload checksums
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd assets
+          rm -f SHA256SUMS.txt
+          sha256sum * > SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --clobber
