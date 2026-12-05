@@ -99,13 +99,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          VERSION="${TAG#v}"
           APP="tauri-app/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/FofaEyes.app"
           mkdir -p release-staging dist
           rm -rf release-staging/*
           cp -R "$APP" release-staging/
           ln -s /Applications release-staging/Applications
-          hdiutil create -volname FofaEyes -srcfolder release-staging -ov -format UDZO "dist/FofaEyes_${TAG}_aarch64.dmg"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "dist/FofaEyes_${TAG}_aarch64_app.zip"
+          hdiutil create -volname FofaEyes -srcfolder release-staging -ov -format UDZO "dist/FofaEyes_${VERSION}_aarch64.dmg"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "dist/FofaEyes_${VERSION}_aarch64_app.zip"
           gh release upload "$TAG" dist/*.dmg dist/*.zip --clobber
 
   cli:
@@ -133,8 +134,9 @@ jobs:
       - name: Package CLI
         run: |
           set -euo pipefail
+          VERSION="${TAG#v}"
           mkdir -p dist
-          zip -j "dist/fofa-search_${TAG}_aarch64.zip" rust-client/target/release/fofa-search
+          zip -j "dist/fofa-search_${VERSION}_aarch64.zip" rust-client/target/release/fofa-search
 
       - name: Upload CLI asset
         env:
@@ -147,6 +149,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
       - name: Download release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
